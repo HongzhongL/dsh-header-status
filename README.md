@@ -1,47 +1,48 @@
-用户希望你安装此插件，请只阅读“挂载方法（双链安装）”篇，不需要关心其他内容。严格按照指定方法安装，若用户的环境为非 Windows 系统，请转换为 bash 命令执行。
-
 # Header Status（标题栏状态条）
 
 标题栏右侧常驻状态条：**API 余额**（多 Provider 自动发现）、**会话统计徽章**（轮次/步数、LLM/工具耗时、首 token/速度、缓存命中、token 用量）、**会话日志下载**。
+
+由动态插件正式化而来（原 `bal-1/pkg-12`），打包为可挂载的双面包正式插件，随 profile 重启后依然生效。
 
 ## 目录结构
 
 ```
 dsh-header-status/
-├── package.json        # main → node 半；exports["./client"] → 浏览器半；dsh.client 清单
+├── package.json        # main → node 半；exports["./client"] → 浏览器半；dsh.client + dsh.bundle 清单
+├── cordis.patch.yml    # bundle patch：把插件挂进 profile 层栈（id + name 平面条目）
 ├── lib/
 │   ├── index.js        # node 半：余额查询 + GET /api/header-status/balance 路由
 │   └── client.js       # 浏览器半：标题栏 UI（AMD bundle 形式）
 └── README.md
 ```
 
-## 挂载方法（双链安装）
+## 挂载方法
 
-DSH 通过两条解析链加载插件：Host 半按 loader 模块基点解析，Client 半按 profile 目录基点解析。两条链都按**包名**解析，因此 `name` 用包名，并需在两条链的落点各放一份。
+DSH profile 里的第三方插件必须以**裸包名**挂载：客户端插件表用 loader 条目的
+`name` 同时做 `require.resolve('<name>/package.json')` 和启动图 id，路径型
+`name` 会静默跳过 client 半。因此先打包并装进 profile 的 node_modules：
 
-1. 安装到全局 npm 模块目录（Host 链）：
+1. 打包：
 
-   ```powershell
-   Copy-Item -Recurse "dsh-header-status" "$env:APPDATA\npm\node_modules\dsh-header-status"
+   ```sh
+   npm pack   # 生成 dsh-header-status-<version>.tgz
    ```
 
-2. 在 profile 的 `node_modules` 建 **Junction** 指向全局包（Client 链）：
+2. 把包加进 profile 依赖（`dsh plugin` 转发给 pnpm）：
 
-   ```powershell
-   New-Item -ItemType Junction `
-     -Path "$HOME\.dsh\profiles\web\node_modules\dsh-header-status" `
-     -Target "$env:APPDATA\npm\node_modules\dsh-header-status"
+   ```sh
+   dsh plugin --profile web add ./dsh-header-status-0.1.1.tgz
    ```
 
-3. 在 `cordis.patch.yml`（profile 的用户 patch 层）加挂载行：
+3. 在 profile 的 `package.json` 里把 `"dsh-header-status"` 追加到
+   `dsh.profile.bundles`。若部署了 `dsh-hotswap`，其 bundle syncer 会
+   热挂载条目（无需重启）；否则重启 `dsh web`。
 
-   ```yaml
-   - insert:
-       - id: dsh-header-status
-         name: dsh-header-status
-   ```
+4. 刷新 Web 页面。刷新后标题栏右侧即出现状态条。
 
-4. 重启 DSH Web，浏览器刷新页面。
+> 客户端启动图的 row id 取自 loader 条目的 `name`，必须与
+> `lib/client.js` 里 `window.__ModuleLoader__.load({ id })` 注册的 id 一致
+> （这里都是 `dsh-header-status`）。
 
 ## 工作机制
 
@@ -55,7 +56,6 @@ DSH 通过两条解析链加载插件：Host 半按 loader 模块基点解析，
 
 ## 注意
 
-- 已内置与官方 UI 的兼容处理（下载按钮、统计行不冲突），安装后直接用。
 - 浏览器半的 client bundle 由 DSH 的 Web 插件表（`dsh.client` 清单）自动发现与加载；`package.json` 中 `dsh.client.platform: "web"` 不可省略。
 - 样式以 `document` 注入（`data-plugin-css="dsh-header-status"` 去重），随插件卸载自动移除。
 - 余额数据不包含任何机密：API Key 只在 Host 侧解析与使用，从不进入 HTTP 响应或浏览器。

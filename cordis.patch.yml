@@ -1,0 +1,7 @@
+# dsh-header-status bundle patch: mounts the plugin into a profile layer stack.
+# Mounted hot by dsh-hotswap's bundle syncer (no dsh restart needed):
+# add "dsh-header-status" to the profile package.json `dsh.profile.bundles`
+# list (and the package to its dependencies), then refresh the Web page.
+- insert:
+    - id: dsh-header-status
+      name: 'dsh-header-status'
